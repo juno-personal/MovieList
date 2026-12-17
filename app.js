@@ -2,7 +2,7 @@ const PAGE = 50;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { items: [], source: '', updated: '', view: 'grid', sort: 'rating', dir: 'desc', query: '', collection: '', genre: '', shown: PAGE, list: [] };
+const state = { items: [], source: '', updated: '', view: 'grid', sort: 'rating', dir: 'desc', query: '', year: '', collection: '', genre: '', shown: PAGE, list: [] };
 
 const fmtVotes = (n) => (n == null ? '' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n));
 const fmtRuntime = (m) => (!m ? '' : m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m}m`);
@@ -23,6 +23,7 @@ function sorting(a, b) {
 function applyFilters() {
   const q = state.query.trim().toLowerCase();
   state.list = state.items
+    .filter((it) => !state.year || String(it.year) === state.year)
     .filter((it) => !state.collection || it.collection === state.collection)
     .filter((it) => !state.genre || it.genres?.includes(state.genre))
     .filter((it) => !q || [it.title, it.titleEn, it.imdbTitle, it.director, it.collection, it.year, ...(it.genres || [])].join(' ').toLowerCase().includes(q))
@@ -97,8 +98,10 @@ function openDetail(idx) {
 }
 
 function setupFilters() {
+  const years = [...new Set(state.items.map((x) => x.year))].sort((a, b) => b - a);
   const collections = [...new Set(state.items.map((x) => x.collection).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   const genres = [...new Set(state.items.flatMap((x) => x.genres || []))].sort();
+  $('#year').insertAdjacentHTML('beforeend', years.map((y) => `<option value="${y}">${y}년</option>`).join(''));
   $('#collection').insertAdjacentHTML('beforeend', collections.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
   $('#genre').insertAdjacentHTML('beforeend', genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join(''));
 }
@@ -121,6 +124,7 @@ function bind() {
     panel.hidden = !panel.hidden;
     e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
   });
+  $('#year').addEventListener('change', (e) => { state.year = e.target.value; refresh(); });
   $('#collection').addEventListener('change', (e) => { state.collection = e.target.value; refresh(); });
   $('#genre').addEventListener('change', (e) => { state.genre = e.target.value; refresh(); });
   $('#more').addEventListener('click', () => { state.shown += PAGE; render(); });
