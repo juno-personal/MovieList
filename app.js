@@ -23,7 +23,7 @@ function sorting(a, b) {
 function applyFilters() {
   const q = state.query.trim().toLowerCase();
   state.list = state.items
-    .filter((it) => !state.year || String(it.year) === state.year)
+    .filter((it) => !state.year || Math.floor(it.year / 5) * 5 === +state.year)
     .filter((it) => !state.collection || it.collection === state.collection)
     .filter((it) => !state.genre || it.genres?.includes(state.genre))
     .filter((it) => !q || [it.title, it.titleEn, it.imdbTitle, it.director, it.collection, it.year, ...(it.genres || [])].join(' ').toLowerCase().includes(q))
@@ -98,10 +98,10 @@ function openDetail(idx) {
 }
 
 function setupFilters() {
-  const years = [...new Set(state.items.map((x) => x.year))].sort((a, b) => b - a);
+  const years = [...new Set(state.items.map((x) => Math.floor(x.year / 5) * 5))].sort((a, b) => b - a);
   const collections = [...new Set(state.items.map((x) => x.collection).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   const genres = [...new Set(state.items.flatMap((x) => x.genres || []))].sort();
-  $('#year').insertAdjacentHTML('beforeend', years.map((y) => `<option value="${y}">${y}년</option>`).join(''));
+  $('#year').insertAdjacentHTML('beforeend', years.map((y) => `<option value="${y}">${y}–${y + 4}년</option>`).join(''));
   $('#collection').insertAdjacentHTML('beforeend', collections.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
   $('#genre').insertAdjacentHTML('beforeend', genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join(''));
 }
