@@ -1,0 +1,11 @@
+{
+  "name": "movie-list",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "scan": "node scan.mjs",
+    "test": "node --test",
+    "dev": "node --run scan && npx --yes serve -l 4173 ."
+  }
+}

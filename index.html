@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>영화 목록 · Movie List</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="wrap">
+    <section class="topline">
+      <span id="count" class="count">불러오는 중…</span>
+      <div class="view-toggles">
+        <button id="viewList" class="icon-btn" title="리스트 보기" aria-label="리스트 보기">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="3" y="5" width="3" height="3" rx=".6"/><rect x="8" y="5" width="13" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="8" y="10.5" width="13" height="3" rx=".6"/><rect x="3" y="16" width="3" height="3" rx=".6"/><rect x="8" y="16" width="13" height="3" rx=".6"/></svg>
+        </button>
+        <button id="viewGrid" class="icon-btn active" title="포스터 보기" aria-label="포스터 보기">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="9.5" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><rect x="16" y="9.5" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><rect x="9.5" y="16" width="5" height="5" rx="1"/><rect x="16" y="16" width="5" height="5" rx="1"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <button id="filterToggle" class="funnel" aria-label="컬렉션·장르 필터" aria-expanded="false" title="컬렉션·장르 필터">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>
+      </button>
+      <input id="search" class="search" type="search" placeholder="제목, 감독, 장르 검색  ( / )" aria-label="검색" />
+      <div class="sort">
+        <label for="sort">Sort by</label>
+        <select id="sort" aria-label="정렬 기준">
+          <option value="rating">IMDb rating</option>
+          <option value="votes">Votes</option>
+          <option value="year">Year</option>
+          <option value="title">Title</option>
+        </select>
+        <button id="dir" class="dir" title="정렬 방향 바꾸기" aria-label="정렬 방향">↓</button>
+      </div>
+    </section>
+
+    <section id="filters" class="filters" hidden>
+      <select id="collection" aria-label="컬렉션"><option value="">전체 컬렉션</option></select>
+      <select id="genre" aria-label="장르"><option value="">전체 장르</option></select>
+    </section>
+
+    <section id="grid" class="grid"></section>
+    <p id="empty" class="empty" hidden>검색 결과가 없습니다.</p>
+    <div class="more"><button id="more" class="more-btn" hidden>더 보기</button></div>
+    <footer id="foot" class="foot"></footer>
+  </main>
+
+  <dialog id="detail" class="detail" aria-label="영화 상세">
+    <button class="detail-close" aria-label="닫기">×</button>
+    <div id="detailBody" class="detail-inner"></div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
