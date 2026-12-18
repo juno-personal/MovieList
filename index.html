@@ -68,25 +68,35 @@
       <h2>기기 간 동기화</h2>
       <p id="syncStatus" class="sync-status">…</p>
       <p class="sync-help">
-        로그인이나 토큰 없이 <b>자동으로 동기화</b>됩니다. 내 Google 스프레드시트에 <b>본 영화·내 평점·메모</b>가 저장되고,
-        같은 주소를 여는 모든 기기와 공유됩니다. 페이지를 열 때 최신 상태를 불러옵니다.
+        내 Google 스프레드시트에 <b>본 영화·내 평점·메모</b>가 저장되고, 같은 ID로 로그인한 기기끼리 자동으로 공유됩니다.
+        페이지를 열 때 최신 상태를 불러옵니다.
       </p>
       <div id="syncSetup" class="sync-setup">
         <label class="sync-label" for="syncUrlInput">Google Apps Script 웹 앱 URL</label>
         <input id="syncUrlInput" class="sync-input" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false" />
         <p class="sync-help">
           시트에 <code>gas/Code.gs</code> 스크립트를 붙여넣고 웹 앱(실행: 나, 액세스: 모든 사용자)으로 배포한 뒤 URL을 넣어 주세요.
-          이 URL을 <code>app.js</code>의 <code>SYNC_DEFAULT_URL</code>에 넣고 배포하면 이후 모든 방문자가 아무 설정 없이 자동 동기화됩니다.
         </p>
       </div>
-      <p class="sync-help"><b>공개 모드</b>입니다: 이 페이지 주소를 아는 사람은 누구나 같은 목록을 보고 수정할 수 있으니 민감한 메모는 적지 마세요.</p>
+      <p class="sync-help"><b>ID 로그인</b>한 사람만 목록을 읽고 수정할 수 있습니다. 로그인은 이 브라우저에 쿠키로 기억됩니다.</p>
       <div class="sync-actions">
         <button id="syncSave" class="sync-primary" type="button">저장하고 연결</button>
         <button id="syncRefresh" class="sync-secondary" type="button" hidden>지금 동기화</button>
         <button id="syncOff" class="sync-secondary" type="button" hidden>연결 해제</button>
       </div>
+      <button id="logoutBtn" class="sync-logout" type="button">이 브라우저에서 로그아웃</button>
     </div>
   </dialog>
+
+  <div id="gate" class="gate" hidden>
+    <form id="loginForm" class="gate-card" autocomplete="off">
+      <h1 class="gate-title">영화 목록</h1>
+      <p class="gate-desc">이 브라우저에서 처음 한 번만 ID를 입력하면 기억합니다.</p>
+      <input id="loginId" class="sync-input" type="text" placeholder="ID" aria-label="ID" autocomplete="username" spellcheck="false" autocapitalize="off" />
+      <p id="loginMsg" class="sync-status err" hidden></p>
+      <button id="loginBtn" class="sync-primary" type="submit">들어가기</button>
+    </form>
+  </div>
 
   <script src="app.js"></script>
 </body>

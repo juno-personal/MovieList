@@ -2,12 +2,26 @@ const PAGE = 50;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// 기기 간 동기화: 내 Google 스프레드시트에 붙인 Apps Script 웹 앱(gas/Code.gs)과 통신 (공개 모드 · 로그인/토큰 없음)
-// SYNC_DEFAULT_URL 이 채워지면 모든 기기·방문자가 아무 설정 없이 자동 동기화된다.
-// (아직 비어 있으면 ↻ 창에서 URL을 넣어 이 브라우저에만 임시로 연결 가능)
-// shortcut: 공개 모드라 페이지/스크립트 URL을 아는 사람은 누구나 시트를 읽고 쓸 수 있음 — 민감한 메모는 적지 말 것
+// 기기 간 동기화: 내 Google 스프레드시트에 붙인 Apps Script 웹 앱(gas/Code.gs)과 통신 (1인 ID 로그인 · 비밀번호 없음)
+// ID 원문은 어디에도 저장하지 않고 SHA-256 해시만 서버(GAS)와 통신/쿠키에 쓴다. 스크립트가 LOGIN_ID 해시와 대조.
 const SYNC_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyn764qbQ8CX3oAgjWkPiJJwZSWtRyP1YOpckvC9GY-3BksPG0rWckGpZpN0gXuxvxO/exec';
 const LS = { user: 'movielist.user', syncUrl: 'movielist.syncUrl' };
+const AUTH_COOKIE = 'movielist_id';
+const AUTH_DAYS = 400;
+
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function setCookie(name, val) {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${name}=${encodeURIComponent(val)}; max-age=${AUTH_DAYS * 86400}; path=/; SameSite=Lax${secure}`;
+}
+function clearCookie(name) { document.cookie = `${name}=; max-age=0; path=/`; }
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 const state = { items: [], source: '', updated: '', view: 'grid', sort: 'rating', dir: 'desc', query: '', year: '', collection: '', genre: '', watch: '', shown: PAGE, list: [] };
 
@@ -16,6 +30,7 @@ function loadUser() {
   try { return normUser(JSON.parse(localStorage.getItem(LS.user) || '{}')); } catch { return { m: {} }; }
 }
 let user = loadUser();
+let authKey = getCookie(AUTH_COOKIE);
 function loadSyncUrl() {
   if (SYNC_DEFAULT_URL) return SYNC_DEFAULT_URL;
   try { return localStorage.getItem(LS.syncUrl) || ''; } catch { return ''; }
@@ -67,9 +82,15 @@ function jsonp(url, params) {
 }
 
 async function pullRemote() {
-  const data = await jsonp(syncUrl, { t: Date.now() });
+  const data = await jsonp(syncUrl, { k: authKey, t: Date.now() });
+  if (data && data.error === 'auth') {
+    const err = new Error('ID가 올바르지 않아요');
+    err.auth = true;
+    throw err;
+  }
   if (data && data.error) throw new Error(`시트 스크립트 오류: ${data.error}`);
   if (!data || typeof data !== 'object') throw new Error('시트에서 응답을 받지 못했어요');
+  if (data.a !== 1) throw new Error('시트 스크립트를 새 버전(gas/Code.gs)으로 업데이트해 주세요');
   lastPull = Date.now();
   return normUser(data);
 }
@@ -78,7 +99,7 @@ async function pushRemote() {
   await fetch(syncUrl, {
     method: 'POST', mode: 'no-cors',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ m: user.m }),
+    body: JSON.stringify({ k: authKey, m: user.m }),
   });
 }
 
@@ -139,6 +160,7 @@ async function pullAndSync() {
     syncState = 'synced';
     syncError = '';
   } catch (e) {
+    if (e.auth) { onAuthLost(); return; }
     syncState = 'error';
     syncError = e.message || String(e);
   } finally {
@@ -148,7 +170,112 @@ async function pullAndSync() {
   }
 }
 
-const SYNC_TEXT = { unconfigured: '설정 전 (이 브라우저에만 저장)', saving: '동기화 중…', synced: '동기화됨', error: '동기화 오류' };
+// 로그인 게이트
+function showGate(msg) {
+  const gate = $('#gate');
+  if (!gate) return;
+  gate.hidden = false;
+  const m = $('#loginMsg');
+  if (m) { m.hidden = !msg; m.textContent = msg || ''; }
+  const inp = $('#loginId');
+  if (inp) { if (!msg) inp.value = ''; setTimeout(() => inp.focus(), 50); }
+}
+function hideGate() { const gate = $('#gate'); if (gate) gate.hidden = true; }
+
+function onAuthLost() {
+  clearCookie(AUTH_COOKIE);
+  authKey = '';
+  clearTimeout(syncTimer);
+  pendingSince = 0;
+  syncState = 'unconfigured';
+  syncError = '';
+  paintSync();
+  showGate('ID가 바뀌었어요. 다시 로그인해 주세요.');
+}
+
+// 해시로 GAS에 접근해 보고 성공하면 목록 표시 + (요청 시) 쿠키 저장
+async function unlockSite(hash, opts = {}) {
+  authKey = hash;
+  const remote = await pullRemote();
+  if (opts.saveCookie) setCookie(AUTH_COOKIE, hash);
+  const remoteBehind = mergeRemote(remote);
+  refresh();
+  hideGate();
+  syncState = remoteBehind ? 'saving' : 'synced';
+  syncError = '';
+  paintSync();
+  if (remoteBehind) {
+    try {
+      await pushRemote();
+      syncState = 'synced';
+      pendingSince = 0;
+    } catch (e) {
+      syncState = 'error';
+      syncError = e.message || String(e);
+    }
+    paintSync();
+  }
+}
+
+async function initAuth() {
+  if (!syncUrl) { refresh(); hideGate(); paintSync(); return; }
+  if (!authKey) { syncState = 'unconfigured'; paintSync(); showGate(''); return; }
+  try {
+    await unlockSite(authKey, {});
+  } catch (e) {
+    if (e.auth) {
+      clearCookie(AUTH_COOKIE);
+      authKey = '';
+      syncState = 'unconfigured';
+      paintSync();
+      showGate('ID가 바뀌었어요. 다시 로그인해 주세요.');
+    } else {
+      // 오프라인 등 네트워크 오류: 로컬 기록으로 일단 보여주고 오류 상태 표시
+      refresh();
+      hideGate();
+      syncState = 'error';
+      syncError = e.message || String(e);
+      paintSync();
+    }
+  }
+}
+
+async function onLogin(e) {
+  e.preventDefault();
+  const inp = $('#loginId');
+  const raw = inp.value.trim();
+  if (!raw) { showGate('ID를 입력해 주세요.'); return; }
+  if (!window.crypto || !crypto.subtle) { showGate('HTTPS 주소에서만 로그인할 수 있어요.'); return; }
+  const btn = $('#loginBtn');
+  btn.disabled = true;
+  try {
+    const hash = await sha256Hex(raw);
+    await unlockSite(hash, { saveCookie: true });
+    inp.value = '';
+    const m = $('#loginMsg');
+    if (m) m.hidden = true;
+  } catch (err) {
+    authKey = '';
+    showGate(err.auth ? 'ID가 올바르지 않아요.' : `연결 실패: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function logout() {
+  clearTimeout(syncTimer);
+  pendingSince = 0;
+  clearCookie(AUTH_COOKIE);
+  authKey = '';
+  syncState = 'unconfigured';
+  syncError = '';
+  paintSync();
+  const dlg = $('#sync');
+  if (dlg && dlg.open) dlg.close();
+  showGate('');
+}
+
+const SYNC_TEXT = { unconfigured: '로그인 전', saving: '동기화 중…', synced: '동기화됨', error: '동기화 오류' };
 function paintSync() {
   const btn = $('#syncBtn');
   if (btn) {
@@ -159,9 +286,9 @@ function paintSync() {
   if (st) {
     st.className = `sync-status${syncState === 'synced' ? ' ok' : syncState === 'error' ? ' err' : ''}`;
     st.textContent = {
-      unconfigured: '아직 동기화 주소가 연결되지 않아 이 브라우저에만 저장됩니다. 아래에 웹 앱 URL을 넣으면 시트와 자동 동기화됩니다.',
+      unconfigured: '로그인 전입니다. 아래에 ID를 넣고 들어가면 시트와 동기화됩니다.',
       saving: '동기화 중…',
-      synced: '동기화됨 · 본 영화·내 평점·메모가 시트에 저장되고 모든 기기·방문자와 공유됩니다.',
+      synced: '동기화됨 · 본 영화·내 평점·메모가 시트에 저장되고 ID로 로그인한 기기와 공유됩니다.',
       error: `동기화 실패: ${syncError || '알 수 없는 오류'} — 잠시 후 다시 시도하거나 웹 앱 배포(액세스: 모든 사용자)를 확인해 주세요.`,
     }[syncState];
   }
@@ -449,13 +576,16 @@ function bind() {
   $('#syncOff').addEventListener('click', onDisconnect);
   $('#syncRefresh').addEventListener('click', pullAndSync);
   $('#syncUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') onConnect(); });
+  $('#loginForm').addEventListener('submit', onLogin);
+  $('#logoutBtn').addEventListener('click', logout);
+
   // 탭을 닫거나 숨길 때 아직 안 올라간 변경이 있으면 sendBeacon 으로 확실히 전송 (자동 저장 대기 중 유실 방지)
   const flushBeacon = () => {
-    if (!syncUrl || !pendingSince) return;
+    if (!syncUrl || !authKey || !pendingSince) return;
     clearTimeout(syncTimer);
     syncTimer = null;
     try {
-      navigator.sendBeacon(syncUrl, new Blob([JSON.stringify({ m: user.m })], { type: 'text/plain' }));
+      navigator.sendBeacon(syncUrl, new Blob([JSON.stringify({ k: authKey, m: user.m })], { type: 'text/plain' }));
       pendingSince = 0;
     } catch { /* ignore */ }
   };
@@ -463,7 +593,7 @@ function bind() {
   document.addEventListener('visibilitychange', () => {
     // 다른 기기에서 바꾼 내용은 탭으로 돌아올 때(5분 이상 지났으면) 자동으로 다시 불러온다
     if (document.visibilityState === 'hidden') flushBeacon();
-    else if (state.items.length && syncUrl && Date.now() - lastPull > 5 * 60 * 1000) pullAndSync();
+    else if (state.items.length && syncUrl && authKey && Date.now() - lastPull > 5 * 60 * 1000) pullAndSync();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -482,10 +612,8 @@ fetch('movies.json')
     state.updated = data.updated;
     setupFilters();
     bind();
-    refresh();
     $('#foot').textContent = `IMDb 평점·러닝타임 기준 · ${state.items.length}편 · 업데이트 ${state.updated}`;
-    if (syncUrl) pullAndSync();
-    else paintSync();
+    initAuth();
   })
   .catch(() => {
     $('#count').textContent = 'movies.json을 불러오지 못했습니다';

@@ -250,6 +250,20 @@ dialog.sync-dialog { width: min(480px, calc(100% - 28px)); }
 }
 .sync-primary:hover { background: var(--blue-dark); }
 .sync-primary:disabled { opacity: 0.6; cursor: default; }
+.sync-logout {
+  align-self: flex-start; border: 0; background: none; padding: 2px 0; cursor: pointer;
+  color: var(--muted); font-size: 12.5px; text-decoration: underline;
+}
+
+/* ID 로그인 게이트 */
+.gate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #f4f6f8; }
+.gate[hidden] { display: none; }
+.gate-card {
+  width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px;
+  padding: 26px 22px; background: #fff; border-radius: 14px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.12);
+}
+.gate-title { margin: 0; font-size: 20px; }
+.gate-desc { margin: 0 0 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .sync-secondary {
   border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #374151;
   font-size: 13.5px; font-weight: 600; padding: 9px 16px; cursor: pointer;
