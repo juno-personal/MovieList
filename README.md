@@ -12,24 +12,28 @@
 - **본 영화 체크**: 포스터 우상단 ✓ 버튼(또는 상세 모달). 체크하면 카드에 파란 테두리
 - **내 평점**: 카드/상세 모달의 별 1~5개 (같은 별을 다시 누르면 취소)
 - **내 메모**: 상세 모달의 메모 입력란(자동 저장), 카드에는 한 줄 미리보기
-- **기기 간 동기화**: 위 내용을 비공개 저장소 `juno-personal/MovieList-Data`의 `data.json`에 자동 저장
+- **기기 간 동기화**: 내 Google 스프레드시트 + Apps Script 웹 앱(`gas/Code.gs`) · **공개 모드**라 로그인/토큰/키 없이 아무 기기에서 열면 자동 동기화
 
-## 동기화 설정
+## 동기화 (Google 스프레드시트 · 공개 모드)
 
-Fine-grained token은 **전체에서 한 번만** 만들고, 각 기기(브라우저)에서는 같은 토큰을 붙여넣기만 하면 됩니다. (기기마다 새로 발급 X)
+### 1. 내 Google 스프레드시트에 스크립트 배포 (한 번만, 약 5분)
+1. https://sheets.new 에서 새 스프레드시트 생성
+2. 메뉴: 확장 프로그램 → Apps Script
+3. `gas/Code.gs` 내용 전체를 붙여넣고 저장
+4. 배포 → 새 배포 → 유형 **웹 앱**, 다음 사용자로 실행 **나**, 액세스 권한이 있는 사용자 **모든 사용자** → 배포 → 액세스 승인
+5. 웹 앱 URL(`https://script.google.com/macros/s/…/exec`) 복사
 
-1. Fine-grained token 생성: https://github.com/settings/personal-access-tokens/new
-   - Repository access → Only select repositories → `juno-personal/MovieList-Data`
-   - Permissions → Contents: Read and write
-   - Expiration은 원하는 기간(최대 1년)으로; 만료되면 새 토큰을 만들어 각 기기에서 교체
-2. 사이트 상단 동기화 아이콘(↻) 클릭 → 토큰 붙여넣기 → **저장하고 연결**
-3. 다른 PC·휴대폰에서도 같은 토큰을 한 번 붙여넣으면 끝. (계정 ID/비밀번호 입력 아님)
-
-- 토큰은 각 브라우저의 `localStorage`에만 저장되며 사이트/저장소/README에 올라가지 않습니다.
-- 토큰 없이도 이 브라우저에만 저장되며, 나중에 연결하면 기존 로컬 기록과 합쳐집니다.
-- 데이터는 비공개 저장소 `juno-personal/MovieList-Data`의 `data.json`에 커밋으로 저장됩니다.
-- 여러 기기에서 수정하면 영화별 마지막 변경 시각이 더 최신인 쪽이 남습니다.
-- 동기화를 끊으려면 같은 창의 **연결 해제** (로컬 데이터는 유지). 기기를 잃어버렸으면 GitHub 설정에서 토큰을 폐기(Revoke)하고 새 토큰을 만드세요.
+### 2. 사이트에 URL 반영
+- 모든 방문자가 설정 없이 자동 동기화되게 하려면 `app.js`의 `SYNC_DEFAULT_URL`에 URL을 넣고 커밋·푸시:
+  ```js
+  const SYNC_DEFAULT_URL = 'https://script.google.com/macros/s/…/exec';
+  ```
+- 넣기 전에도 ↻ 창에 URL을 붙여넣으면 그 브라우저에 한해 바로 쓸 수 있음(테스트용).
+- 데이터는 스프레드시트의 `sync` 시트에 `폴더명 | 본영화 | 내평점 | 메모 | 변경시각` 행으로 저장되어 시트 앱에서 직접 볼 수 있음.
+- 서버(스크립트)에서도 영화별 마지막 변경 시각 기준으로 병합하고, 동시 쓰기는 잠금으로 처리.
+- 브라우저 통신은 CORS 미지원 때문에 읽기 JSONP / 쓰기 `no-cors` POST(text/plain).
+- **공개 모드 주의:** 페이지/웹 앱 URL을 아는 사람은 누구나 같은 시트를 읽고 수정할 수 있음 → 민감한 메모 금지. 필요하면 스크립트 재배포(새 URL)로 기존 접근을 끊을 수 있음.
+- 참고: 예전 GitHub 토큰 방식의 `MovieList-Data` 비공개 저장소는 이제 쓰지 않음.
 
 ## 갱신
 

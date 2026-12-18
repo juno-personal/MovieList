@@ -228,6 +228,8 @@ dialog.sync-dialog { width: min(480px, calc(100% - 28px)); }
 .sync-status { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .sync-status.ok { color: #1a7f37; }
 .sync-status.err { color: #c62828; }
+.sync-setup { display: flex; flex-direction: column; gap: 6px; }
+.sync-setup[hidden] { display: none; }
 .sync-label { font-size: 13px; font-weight: 600; color: #374151; }
 .sync-input {
   height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;

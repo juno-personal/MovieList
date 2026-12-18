@@ -2,10 +2,12 @@ const PAGE = 50;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// 기기 간 동기화: GitHub 비공개 저장소의 data.json 을 토큰으로 읽고 쓴다.
-// 토큰은 이 브라우저 localStorage 에만 저장되고 저장소/사이트에는 남지 않는다.
-const SYNC = { repo: 'juno-personal/MovieList-Data', path: 'data.json', branch: 'main' };
-const LS = { user: 'movielist.user', token: 'movielist.token', sha: 'movielist.sha' };
+// 기기 간 동기화: 내 Google 스프레드시트에 붙인 Apps Script 웹 앱(gas/Code.gs)과 통신 (공개 모드 · 로그인/토큰 없음)
+// SYNC_DEFAULT_URL 이 채워지면 모든 기기·방문자가 아무 설정 없이 자동 동기화된다.
+// (아직 비어 있으면 ↻ 창에서 URL을 넣어 이 브라우저에만 임시로 연결 가능)
+// shortcut: 공개 모드라 페이지/스크립트 URL을 아는 사람은 누구나 시트를 읽고 쓸 수 있음 — 민감한 메모는 적지 말 것
+const SYNC_DEFAULT_URL = '';
+const LS = { user: 'movielist.user', syncUrl: 'movielist.syncUrl' };
 
 const state = { items: [], source: '', updated: '', view: 'grid', sort: 'rating', dir: 'desc', query: '', year: '', collection: '', genre: '', watch: '', shown: PAGE, list: [] };
 
@@ -14,13 +16,21 @@ function loadUser() {
   try { return normUser(JSON.parse(localStorage.getItem(LS.user) || '{}')); } catch { return { m: {} }; }
 }
 let user = loadUser();
-let token = localStorage.getItem(LS.token) || '';
-let sha = localStorage.getItem(LS.sha) || '';
-let syncState = token ? 'saving' : 'local';
+function loadSyncUrl() {
+  if (SYNC_DEFAULT_URL) return SYNC_DEFAULT_URL;
+  try { return localStorage.getItem(LS.syncUrl) || ''; } catch { return ''; }
+}
+let syncUrl = loadSyncUrl();
+let syncState = syncUrl ? 'saving' : 'unconfigured';
 let syncError = '';
 let syncTimer = null;
 let pushing = false;
 let dirty = false;
+let lastPull = 0;
+try {
+  localStorage.removeItem('movielist.token'); // 예전 GitHub 토큰 방식 잔여물 정리
+  localStorage.removeItem('movielist.sha');
+} catch { /* ignore */ }
 
 const entry = (key) => user.m[key] || {};
 const saveUser = () => { try { localStorage.setItem(LS.user, JSON.stringify(user)); } catch { /* 저장 공간 부족/차단 시 무시 */ } };
@@ -37,58 +47,63 @@ function merge(a, b) {
 }
 const stable = (u) => JSON.stringify(Object.keys(u.m).sort().map((k) => [k, u.m[k].w ? 1 : 0, u.m[k].r || 0, u.m[k].n || '', u.m[k].at || 0]));
 
-const b64enc = (s) => { let b = ''; for (const x of new TextEncoder().encode(s)) b += String.fromCharCode(x); return btoa(b); };
-const b64dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
-const ghHeaders = () => ({ Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' });
-const ghUrl = () => `https://api.github.com/repos/${SYNC.repo}/contents/${SYNC.path}`;
+// Apps Script 웹 앱은 CORS를 지원하지 않아 읽기는 JSONP(<script>), 쓰기는 no-cors POST(text/plain)로 호출한다
+let jsonpSeq = 0;
+function jsonp(url, params) {
+  return new Promise((resolve, reject) => {
+    const cb = `__mlJsonp${++jsonpSeq}`;
+    let u;
+    try { u = new URL(url); } catch { reject(new Error('웹 앱 URL 형식이 올바르지 않아요')); return; }
+    for (const [k, v] of Object.entries({ ...params, callback: cb })) u.searchParams.set(k, v);
+    const s = document.createElement('script');
+    const done = (fn, arg) => { clearTimeout(timer); delete window[cb]; s.remove(); fn(arg); };
+    const timer = setTimeout(() => done(reject, new Error('응답 시간 초과 — 배포 액세스가 "모든 사용자"인지 확인해 주세요')), 20000);
+    window[cb] = (data) => done(resolve, data);
+    s.onerror = () => done(reject, new Error('웹 앱에 연결하지 못했어요 (URL·배포 상태 확인)'));
+    s.src = u.toString();
+    document.head.appendChild(s);
+  });
+}
 
-async function ghGet() {
-  const r = await fetch(`${ghUrl()}?ref=${SYNC.branch}`, { headers: ghHeaders(), cache: 'no-store' });
-  if (r.status === 401) throw new Error('토큰이 올바르지 않아요 (401)');
-  if (r.status === 404) throw new Error('저장소에 접근할 수 없어요 (404) — 토큰 권한과 저장소를 확인해 주세요');
-  if (!r.ok) throw new Error(`GitHub 오류 ${r.status}`);
-  const j = await r.json();
-  return { data: normUser(JSON.parse(b64dec(j.content))), sha: j.sha };
+async function pullRemote() {
+  const data = await jsonp(syncUrl, { t: Date.now() });
+  if (data && data.error) throw new Error(`시트 스크립트 오류: ${data.error}`);
+  if (!data || typeof data !== 'object') throw new Error('시트에서 응답을 받지 못했어요');
+  lastPull = Date.now();
+  return normUser(data);
+}
+
+async function pushRemote() {
+  await fetch(syncUrl, {
+    method: 'POST', mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ m: user.m }),
+  });
+}
+
+// 원격과 합친다. 반환값이 true면 원격이 뒤처진 것 → 다시 올려야 함
+function mergeRemote(remote) {
+  const merged = merge(user, remote);
+  const localChanged = stable(merged) !== stable(user);
+  const remoteBehind = stable(merged) !== stable(remote);
+  user = merged;
+  saveUser();
+  if (localChanged) refresh();
+  return remoteBehind;
 }
 
 async function push() {
-  if (!token) { syncState = 'local'; paintSync(); return; }
+  if (!syncUrl) { syncState = 'unconfigured'; paintSync(); return; }
   if (pushing) { dirty = true; return; }
   pushing = true;
   syncState = 'saving';
   paintSync();
   try {
-    if (!sha) {
-      const g = await ghGet();
-      sha = g.sha;
-      user = merge(user, g.data);
-      saveUser();
-    }
-    for (let attempt = 0; ; attempt++) {
-      const r = await fetch(ghUrl(), {
-        method: 'PUT',
-        headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Update movie list data', content: b64enc(JSON.stringify({ v: 1, m: user.m })), sha: sha || undefined, branch: SYNC.branch }),
-      });
-      // shortcut: 다른 기기가 먼저 올려 sha가 어긋나면 최신 원격과 합친 뒤 다시 올린다 (항목별 at 기준, 최대 2회 재시도)
-      if ((r.status === 409 || r.status === 422) && attempt < 2) {
-        const g = await ghGet();
-        sha = g.sha;
-        user = merge(user, g.data);
-        saveUser();
-        refresh();
-        continue;
-      }
-      if (r.status === 401) throw new Error('토큰이 올바르지 않아요 (401)');
-      if (r.status === 403) throw new Error('쓰기 권한이 없어요 (403)');
-      if (!r.ok) throw new Error(`GitHub 오류 ${r.status}`);
-      const j = await r.json();
-      sha = j.content?.sha || sha;
-      try { localStorage.setItem(LS.sha, sha); } catch { /* ignore */ }
-      syncState = 'synced';
-      syncError = '';
-      break;
-    }
+    // 다른 기기 변경을 덮지 않도록 올리기 직전에 최신 원격과 합친다 (스크립트도 서버 쪽에서 한 번 더 병합)
+    if (Date.now() - lastPull > 5000) mergeRemote(await pullRemote());
+    await pushRemote();
+    syncState = 'synced';
+    syncError = '';
   } catch (e) {
     syncState = 'error';
     syncError = e.message || String(e);
@@ -100,40 +115,35 @@ async function push() {
 }
 
 function schedulePush() {
-  try { localStorage.setItem(LS.sha, sha); } catch { /* ignore */ }
-  if (!token) { syncState = 'local'; paintSync(); return; }
+  if (!syncUrl) { syncState = 'unconfigured'; paintSync(); return; }
   syncState = 'saving';
   paintSync();
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(push, 700);
+  syncTimer = setTimeout(push, 800);
 }
 
-async function initSync() {
-  paintSync();
-  if (!token) return;
+async function pullAndSync() {
+  if (!syncUrl) { syncState = 'unconfigured'; paintSync(); return; }
+  if (pushing) return;
+  pushing = true;
   syncState = 'saving';
   paintSync();
   try {
-    const g = await ghGet();
-    sha = g.sha;
-    try { localStorage.setItem(LS.sha, sha); } catch { /* ignore */ }
-    const merged = merge(user, g.data);
-    const localChanged = stable(merged) !== stable(user);
-    const remoteBehind = stable(merged) !== stable(g.data);
-    user = merged;
-    saveUser();
-    if (localChanged) refresh();
-    if (remoteBehind) schedulePush();
+    const remoteBehind = mergeRemote(await pullRemote());
+    if (remoteBehind) await pushRemote();
     syncState = 'synced';
     syncError = '';
   } catch (e) {
     syncState = 'error';
     syncError = e.message || String(e);
+  } finally {
+    pushing = false;
+    paintSync();
+    if (dirty) { dirty = false; schedulePush(); }
   }
-  paintSync();
 }
 
-const SYNC_TEXT = { local: '이 브라우저에만 저장 중', saving: '동기화 중…', synced: '동기화됨', error: '동기화 오류' };
+const SYNC_TEXT = { unconfigured: '설정 전 (이 브라우저에만 저장)', saving: '동기화 중…', synced: '동기화됨', error: '동기화 오류' };
 function paintSync() {
   const btn = $('#syncBtn');
   if (btn) {
@@ -144,16 +154,18 @@ function paintSync() {
   if (st) {
     st.className = `sync-status${syncState === 'synced' ? ' ok' : syncState === 'error' ? ' err' : ''}`;
     st.textContent = {
-      local: '토큰이 없어 이 브라우저에만 저장 중입니다. 토큰을 연결하면 다른 기기와 자동으로 연동됩니다.',
+      unconfigured: '아직 동기화 주소가 연결되지 않아 이 브라우저에만 저장됩니다. 아래에 웹 앱 URL을 넣으면 시트와 자동 동기화됩니다.',
       saving: '동기화 중…',
-      synced: '연결됨 · 이 기기의 변경 사항이 다른 기기와 자동으로 동기화됩니다.',
-      error: `동기화 실패: ${syncError || '알 수 없는 오류'} — 아래에 토큰을 다시 입력해 연결해 보세요.`,
+      synced: '동기화됨 · 본 영화·내 평점·메모가 시트에 저장되고 모든 기기·방문자와 공유됩니다.',
+      error: `동기화 실패: ${syncError || '알 수 없는 오류'} — 잠시 후 다시 시도하거나 웹 앱 배포(액세스: 모든 사용자)를 확인해 주세요.`,
     }[syncState];
   }
+  const setup = $('#syncSetup');
+  if (setup) setup.hidden = !!SYNC_DEFAULT_URL;
+  const refresh = $('#syncRefresh');
+  if (refresh) refresh.hidden = !syncUrl;
   const off = $('#syncOff');
-  if (off) off.hidden = !token;
-  const ti = $('#tokenInput');
-  if (ti) ti.placeholder = token ? '저장됨 — 바꾸려면 새 토큰 입력' : 'github_pat_…';
+  if (off) off.hidden = !!SYNC_DEFAULT_URL || !syncUrl;
 }
 
 function setSyncMsg(text, err) {
@@ -163,48 +175,45 @@ function setSyncMsg(text, err) {
   st.textContent = text;
 }
 
+// SYNC_DEFAULT_URL 이 비어 있을 때만 쓰는 임시 연결 (이 브라우저 localStorage에 URL 저장)
 async function onConnect() {
-  const input = $('#tokenInput');
-  const val = input.value.trim();
-  if (!val) { setSyncMsg('토큰을 입력해 주세요.', true); return; }
+  const input = $('#syncUrlInput');
+  const url = input.value.trim();
+  if (!/^(https:\/\/script\.google\.com\/macros\/s\/[^/]+|http:\/\/localhost:\d+\/macros\/s\/[^/]+)\/exec$/.test(url)) {
+    setSyncMsg('웹 앱 URL(https://script.google.com/macros/s/…/exec)을 입력해 주세요.', true);
+    return;
+  }
   const btn = $('#syncSave');
-  const prev = token;
   btn.disabled = true;
-  token = val;
+  const prev = syncUrl;
+  syncUrl = url;
   try {
-    const g = await ghGet();
-    try {
-      localStorage.setItem(LS.token, token);
-      localStorage.setItem(LS.sha, g.sha);
-    } catch { /* ignore */ }
-    sha = g.sha;
-    const merged = merge(user, g.data);
-    const differs = stable(merged) !== stable(g.data);
+    const remote = await pullRemote();
+    try { localStorage.setItem(LS.syncUrl, url); } catch { /* ignore */ }
+    input.value = '';
+    const merged = merge(user, remote);
+    const localChanged = stable(merged) !== stable(user);
+    const remoteBehind = stable(merged) !== stable(remote);
     user = merged;
     saveUser();
-    input.value = '';
+    if (localChanged) refresh();
+    if (remoteBehind) await pushRemote();
     syncState = 'synced';
     syncError = '';
-    refresh();
-    if (differs) { syncState = 'saving'; paintSync(); await push(); }
-    else paintSync();
   } catch (e) {
-    token = prev;
+    syncUrl = prev;
     setSyncMsg(`연결 실패: ${e.message}`, true);
   } finally {
     btn.disabled = false;
+    paintSync();
   }
 }
 
 function onDisconnect() {
-  token = '';
-  sha = '';
+  syncUrl = '';
   clearTimeout(syncTimer);
-  try {
-    localStorage.removeItem(LS.token);
-    localStorage.removeItem(LS.sha);
-  } catch { /* ignore */ }
-  syncState = 'local';
+  try { localStorage.removeItem(LS.syncUrl); } catch { /* ignore */ }
+  syncState = 'unconfigured';
   syncError = '';
   paintSync();
 }
@@ -428,7 +437,12 @@ function bind() {
   sync.addEventListener('click', (e) => { if (e.target === sync) sync.close(); });
   $('#syncSave').addEventListener('click', onConnect);
   $('#syncOff').addEventListener('click', onDisconnect);
-  $('#tokenInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') onConnect(); });
+  $('#syncRefresh').addEventListener('click', pullAndSync);
+  $('#syncUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') onConnect(); });
+  // 다른 기기에서 바꾼 내용은 탭으로 돌아올 때(5분 이상 지났으면) 자동으로 다시 불러온다
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.items.length && syncUrl && Date.now() - lastPull > 5 * 60 * 1000) pullAndSync();
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) {
@@ -448,7 +462,8 @@ fetch('movies.json')
     bind();
     refresh();
     $('#foot').textContent = `IMDb 평점·러닝타임 기준 · ${state.items.length}편 · 업데이트 ${state.updated}`;
-    initSync();
+    if (syncUrl) pullAndSync();
+    else paintSync();
   })
   .catch(() => {
     $('#count').textContent = 'movies.json을 불러오지 못했습니다';

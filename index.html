@@ -62,21 +62,27 @@
     <div id="detailBody" class="detail-inner"></div>
   </dialog>
 
-  <dialog id="sync" class="detail sync-dialog" aria-label="기기 간 동기화 설정">
+  <dialog id="sync" class="detail sync-dialog" aria-label="기기 간 동기화">
     <button class="detail-close" aria-label="닫기">×</button>
     <div class="sync-inner">
       <h2>기기 간 동기화</h2>
       <p id="syncStatus" class="sync-status">…</p>
-      <label class="sync-label" for="tokenInput">GitHub 토큰 (Fine-grained PAT)</label>
-      <input id="tokenInput" class="sync-input" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" />
       <p class="sync-help">
-        1. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token 만들기</a> ↗ — <b>한 번만</b> 만들면 됩니다<br />
-        2. Repository access → <b>Only select repositories</b> → <code>juno-personal/MovieList-Data</code><br />
-        3. Permissions → <b>Contents: Read and write</b> → Generate token<br />
-        4. <code>github_pat_…</code> 토큰을 복사해 위에 붙여넣고 저장. <b>다른 기기에는 새로 발급하지 말고 같은 토큰을 그대로 붙여넣으면 됩니다</b> (토큰은 그 브라우저에만 저장)
+        로그인이나 토큰 없이 <b>자동으로 동기화</b>됩니다. 내 Google 스프레드시트에 <b>본 영화·내 평점·메모</b>가 저장되고,
+        같은 주소를 여는 모든 기기와 공유됩니다. 페이지를 열 때 최신 상태를 불러옵니다.
       </p>
+      <div id="syncSetup" class="sync-setup">
+        <label class="sync-label" for="syncUrlInput">Google Apps Script 웹 앱 URL</label>
+        <input id="syncUrlInput" class="sync-input" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false" />
+        <p class="sync-help">
+          시트에 <code>gas/Code.gs</code> 스크립트를 붙여넣고 웹 앱(실행: 나, 액세스: 모든 사용자)으로 배포한 뒤 URL을 넣어 주세요.
+          이 URL을 <code>app.js</code>의 <code>SYNC_DEFAULT_URL</code>에 넣고 배포하면 이후 모든 방문자가 아무 설정 없이 자동 동기화됩니다.
+        </p>
+      </div>
+      <p class="sync-help"><b>공개 모드</b>입니다: 이 페이지 주소를 아는 사람은 누구나 같은 목록을 보고 수정할 수 있으니 민감한 메모는 적지 마세요.</p>
       <div class="sync-actions">
         <button id="syncSave" class="sync-primary" type="button">저장하고 연결</button>
+        <button id="syncRefresh" class="sync-secondary" type="button" hidden>지금 동기화</button>
         <button id="syncOff" class="sync-secondary" type="button" hidden>연결 해제</button>
       </div>
     </div>
