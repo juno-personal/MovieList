@@ -6,7 +6,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // SYNC_DEFAULT_URL 이 채워지면 모든 기기·방문자가 아무 설정 없이 자동 동기화된다.
 // (아직 비어 있으면 ↻ 창에서 URL을 넣어 이 브라우저에만 임시로 연결 가능)
 // shortcut: 공개 모드라 페이지/스크립트 URL을 아는 사람은 누구나 시트를 읽고 쓸 수 있음 — 민감한 메모는 적지 말 것
-const SYNC_DEFAULT_URL = '';
+const SYNC_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyn764qbQ8CX3oAgjWkPiJJwZSWtRyP1YOpckvC9GY-3BksPG0rWckGpZpN0gXuxvxO/exec';
 const LS = { user: 'movielist.user', syncUrl: 'movielist.syncUrl' };
 
 const state = { items: [], source: '', updated: '', view: 'grid', sort: 'rating', dir: 'desc', query: '', year: '', collection: '', genre: '', watch: '', shown: PAGE, list: [] };
