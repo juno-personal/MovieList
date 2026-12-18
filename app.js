@@ -26,6 +26,7 @@ let syncError = '';
 let syncTimer = null;
 let pushing = false;
 let dirty = false;
+let pendingSince = 0;
 let lastPull = 0;
 try {
   localStorage.removeItem('movielist.token'); // 예전 GitHub 토큰 방식 잔여물 정리
@@ -98,10 +99,11 @@ async function push() {
   pushing = true;
   syncState = 'saving';
   paintSync();
+  const snap = pendingSince;
   try {
-    // 다른 기기 변경을 덮지 않도록 올리기 직전에 최신 원격과 합친다 (스크립트도 서버 쪽에서 한 번 더 병합)
-    if (Date.now() - lastPull > 5000) mergeRemote(await pullRemote());
+    // 시트 스크립트가 서버 쪽에서 최신 상태와 at 기준으로 병합하므로 여기선 그대로 올리기만 한다
     await pushRemote();
+    if (pendingSince === snap) pendingSince = 0;
     syncState = 'synced';
     syncError = '';
   } catch (e) {
@@ -116,6 +118,7 @@ async function push() {
 
 function schedulePush() {
   if (!syncUrl) { syncState = 'unconfigured'; paintSync(); return; }
+  pendingSince = Date.now();
   syncState = 'saving';
   paintSync();
   clearTimeout(syncTimer);
@@ -128,9 +131,11 @@ async function pullAndSync() {
   pushing = true;
   syncState = 'saving';
   paintSync();
+  const started = Date.now();
   try {
     const remoteBehind = mergeRemote(await pullRemote());
     if (remoteBehind) await pushRemote();
+    if (pendingSince && pendingSince <= started) pendingSince = 0;
     syncState = 'synced';
     syncError = '';
   } catch (e) {
@@ -186,6 +191,7 @@ async function onConnect() {
   const btn = $('#syncSave');
   btn.disabled = true;
   const prev = syncUrl;
+  const started = Date.now();
   syncUrl = url;
   try {
     const remote = await pullRemote();
@@ -198,6 +204,7 @@ async function onConnect() {
     saveUser();
     if (localChanged) refresh();
     if (remoteBehind) await pushRemote();
+    if (pendingSince && pendingSince <= started) pendingSince = 0;
     syncState = 'synced';
     syncError = '';
   } catch (e) {
@@ -440,9 +447,21 @@ function bind() {
   $('#syncOff').addEventListener('click', onDisconnect);
   $('#syncRefresh').addEventListener('click', pullAndSync);
   $('#syncUrlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') onConnect(); });
-  // 다른 기기에서 바꾼 내용은 탭으로 돌아올 때(5분 이상 지났으면) 자동으로 다시 불러온다
+  // 탭을 닫거나 숨길 때 아직 안 올라간 변경이 있으면 sendBeacon 으로 확실히 전송 (자동 저장 대기 중 유실 방지)
+  const flushBeacon = () => {
+    if (!syncUrl || !pendingSince) return;
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    try {
+      navigator.sendBeacon(syncUrl, new Blob([JSON.stringify({ m: user.m })], { type: 'text/plain' }));
+      pendingSince = 0;
+    } catch { /* ignore */ }
+  };
+  document.addEventListener('pagehide', flushBeacon);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.items.length && syncUrl && Date.now() - lastPull > 5 * 60 * 1000) pullAndSync();
+    // 다른 기기에서 바꾼 내용은 탭으로 돌아올 때(5분 이상 지났으면) 자동으로 다시 불러온다
+    if (document.visibilityState === 'hidden') flushBeacon();
+    else if (state.items.length && syncUrl && Date.now() - lastPull > 5 * 60 * 1000) pullAndSync();
   });
 
   document.addEventListener('keydown', (e) => {
