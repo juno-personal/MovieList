@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // 기기 간 동기화: 내 Google 스프레드시트에 붙인 Apps Script 웹 앱(gas/Code.gs)과 통신 (1인 ID 로그인 · 비밀번호 없음)
 // ID 원문은 어디에도 저장하지 않고 SHA-256 해시만 서버(GAS)와 통신/쿠키에 쓴다. 스크립트가 LOGIN_ID 해시와 대조.
-const SYNC_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyn764qbQ8CX3oAgjWkPiJJwZSWtRyP1YOpckvC9GY-3BksPG0rWckGpZpN0gXuxvxO/exec';
+const SYNC_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyQXFWJ1or1XtPUg9GfT7RxPxdSuFIoaanQ1N3ODsHtOduHGFuKTKwKsP-pGzrpaJXc/exec';
 const LS = { user: 'movielist.user', syncUrl: 'movielist.syncUrl' };
 const AUTH_COOKIE = 'movielist_id';
 const AUTH_DAYS = 400;
