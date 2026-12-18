@@ -167,6 +167,8 @@ function paintSync() {
   }
   const setup = $('#syncSetup');
   if (setup) setup.hidden = !!SYNC_DEFAULT_URL;
+  const save = $('#syncSave');
+  if (save) save.hidden = !!SYNC_DEFAULT_URL;
   const refresh = $('#syncRefresh');
   if (refresh) refresh.hidden = !syncUrl;
   const off = $('#syncOff');
