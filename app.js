@@ -202,7 +202,8 @@ async function onConnect() {
     syncError = '';
   } catch (e) {
     syncUrl = prev;
-    setSyncMsg(`연결 실패: ${e.message}`, true);
+    syncState = 'error';
+    syncError = e.message || String(e);
   } finally {
     btn.disabled = false;
     paintSync();
