@@ -211,7 +211,6 @@ function onDisconnect() {
 
 const fmtVotes = (n) => (n == null ? '' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n));
 const fmtRuntime = (m) => (!m ? '' : m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m}m`);
-const fmtSize = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : Math.round(b / (1 << 20)) + ' MB');
 const posterUrl = (it, width = 400) => `${it.poster}._V1_SX${width}_.jpg`;
 const imdbUrl = (it) => `https://www.imdb.com/title/${it.imdb}/`;
 
@@ -339,8 +338,6 @@ function openDetail(idx) {
   const facts = [];
   if (it.director) facts.push(['감독', esc(it.director)]);
   if (it.collection) facts.push(['컬렉션', esc(it.collection)]);
-  if (it.files?.length) facts.push(['파일', it.files.map((f) => `${esc(f.name)} <span style="color:#5b6470">(${fmtSize(f.size)})</span>`).join('<br>')]);
-  facts.push(['폴더', esc(it.folder)]);
   if (it.imdb) facts.push(['IMDb', `<a href="${imdbUrl(it)}" target="_blank" rel="noopener">${it.imdb} ↗</a>`]);
   $('#detailBody').innerHTML = `
     <div class="detail-poster">${it.poster ? `<img referrerpolicy="no-referrer" src="${esc(posterUrl(it, 500))}" alt="${esc(it.title)} 포스터" />` : `<span class="ph">${esc(it.title)}</span>`}</div>
